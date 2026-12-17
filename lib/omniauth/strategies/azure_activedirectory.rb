@@ -397,8 +397,25 @@ module OmniAuth
               fail JWT::VerificationError, 'Key has no info for verification'
             end
           end
+        validate_issuer(jwt_claims)
         return jwt_claims, jwt_header if jwt_claims['nonce'] == read_nonce
         fail JWT::DecodeError, 'Returned nonce did not match.'
+      end
+
+      ##
+      # Verifies that the id token was issued by the configured tenant. The
+      # issuer of the multi-tenant 'common' endpoint has a {tenantid}
+      # placeholder for the tenant of the signed in account, which the token
+      # names in its tid claim.
+      #
+      # See https://learn.microsoft.com/en-us/entra/identity-platform/id-tokens
+      #
+      # @param Hash claims
+      def validate_issuer(claims)
+        expected_issuer = issuer.sub('{tenantid}', claims['tid'].to_s)
+        return if claims['iss'] == expected_issuer
+        fail JWT::InvalidIssuerError,
+             "Invalid issuer. Expected #{expected_issuer}, received #{claims['iss'] || '<none>'}"
       end
 
       def openssl_bn_for(s)
@@ -432,8 +449,8 @@ module OmniAuth
 
       ##
       # The options passed to the Ruby JWT library to verify the id token.
-      # Note that these are not all the checks we perform. Some (like nonce)
-      # are not handled by the JWT API and are checked manually in
+      # Note that these are not all the checks we perform. Some (like nonce
+      # and issuer) are not handled by the JWT API and are checked manually in
       # #validate_and_parse_id_token.
       #
       # @return Hash
@@ -442,10 +459,8 @@ module OmniAuth
           algorithms: %w(RS256),
           verify_not_before: true,
           verify_iat: true,
-          verify_iss: true,
-          'iss' => issuer,
           verify_aud: true,
-          'aud' => client_id }
+          aud: client_id }
       end
     end
   end
