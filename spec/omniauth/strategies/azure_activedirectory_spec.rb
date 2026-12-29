@@ -62,6 +62,12 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
   end
 
   describe '#callback_phase' do
+    matcher :reject_the_id_token do |reason|
+      supports_block_expectations
+      match { |callback| (@response = callback.call) == [400, {}, ["Invalid ID token: #{reason}"]] }
+      failure_message { "expected a 400 because of #{reason.inspect}, got #{@response.inspect}" }
+    end
+
     let(:request) { double('Request', params: hybrid_flow_params, path: 'path') }
     let(:strategy) do
       described_class.new(app, client_id, tenant).tap do |s|
@@ -127,8 +133,7 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
       #   { 'iss' => 'https://sts.imposter.net/bunch-of-random-chars', ... }
       #
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token_bad_issuer.txt', __FILE__)) }
-      #it { is_expected.to raise_error JWT::InvalidIssuerError }
-      it { is_expected.to raise_error JWT::VerificationError }
+      it { is_expected.to reject_the_id_token "Invalid issuer. Expected #{issuer}, received https://sts.imposter.net/bunch-of-random-chars" }
     end
 
     context 'with an invalid audience' do
@@ -136,8 +141,7 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
       #   { 'aud' => 'not the client id', ... }
       #
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token_bad_audience.txt', __FILE__)) }
-      #it { is_expected.to raise_error JWT::InvalidAudError }
-      it { is_expected.to raise_error JWT::VerificationError }
+      it { is_expected.to reject_the_id_token "Invalid audience. Expected #{client_id}, received not the client id" }
     end
 
     context 'with a non-matching nonce' do
@@ -145,23 +149,23 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
       #   { 'nonce' => 'not my nonce', ... }
       #
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token_bad_nonce.txt', __FILE__)) }
-      it { is_expected.to raise_error JWT::DecodeError }
+      it { is_expected.to reject_the_id_token 'Returned nonce did not match.' }
     end
 
     context 'with the wrong x5c' do
       let(:x5c) { File.read(File.expand_path('../../../fixtures/x5c_different.txt', __FILE__)) }
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token.txt', __FILE__)) }
-      it { is_expected.to raise_error JWT::VerificationError }
+      it { is_expected.to reject_the_id_token 'Signature verification failed' }
     end
 
     context 'with a non-matching c_hash' do
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token_bad_chash.txt', __FILE__)) }
-      it { is_expected.to raise_error JWT::VerificationError }
+      it { is_expected.to reject_the_id_token 'c_hash in id token does not match auth code.' }
     end
 
     context 'with a non-matching kid' do
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token_bad_kid.txt', __FILE__)) }
-      it { is_expected.to raise_error JWT::VerificationError }
+      it { is_expected.to reject_the_id_token 'No keys from key endpoint match the id token' }
     end
 
     context 'with no alg header' do
