@@ -380,19 +380,8 @@ module OmniAuth
             if x5c = key['x5c'] and !x5c.empty?
               OpenSSL::X509::Certificate.new(JWT::Base64.url_decode(x5c.first)).public_key
             # no x5c, so we resort to e and n
-            elsif exp = key['e'] and mod = key['n']
-              key = OpenSSL::PKey::RSA.new
-              mod = openssl_bn_for mod
-              exp = openssl_bn_for exp
-              if key.respond_to? :set_key
-                # Ruby 2.4 ff
-                key.set_key mod, exp, nil
-              else
-                # Ruby < 2.4
-                key.e = exp
-                key.n = mod
-              end
-              key.public_key
+            elsif key['e'] and key['n']
+              JWT::JWK.import(key).public_key
             else
               fail JWT::VerificationError, 'Key has no info for verification'
             end
@@ -418,18 +407,6 @@ module OmniAuth
         return if claims['iss'] == expected_issuer
         fail JWT::InvalidIssuerError,
              "Invalid issuer. Expected #{expected_issuer}, received #{claims['iss'] || '<none>'}"
-      end
-
-      def openssl_bn_for(s)
-        s.strip!
-        # Pad the string so its length is divisible by 4
-        # this is necessary only with Ruby < 2.3, from then on
-        # Base64.urlsafe_decode64 is clever enough to add the padding itself
-        if !s.end_with?("=") && s.length % 4 != 0
-          s = s.ljust((s.length + 3) & ~3, "=")
-        end
-        bytes = Base64.urlsafe_decode64 s
-        OpenSSL::BN.new bytes, 2
       end
 
       ##

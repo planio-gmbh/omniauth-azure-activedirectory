@@ -171,6 +171,30 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
       it { is_expected.to reject_the_id_token 'Returned nonce did not match.' }
     end
 
+    # Azure B2C, for example, publishes only modulus and exponent.
+    context 'with a signing key without a certificate' do
+      let(:key) { OpenSSL::PKey::RSA.new(2048) }
+      let(:published_key) { key }
+      let(:keys_response) do
+        n, e = [published_key.n, published_key.e].map { |number| JWT::Base64.url_encode(number.to_s(2)) }
+        { keys: [{ kty: 'RSA', kid: kid, n: n, e: e }] }.to_json
+      end
+      let(:id_token) do
+        c_hash = JWT::Base64.url_encode(OpenSSL::Digest::SHA256.digest(code)[0, 16])
+        JWT.encode({ iss: issuer, aud: client_id, c_hash: c_hash, nonce: nonce, name: name }, key, 'RS256', kid: kid)
+      end
+
+      it 'should accept the id token' do
+        strategy.callback_phase
+        expect(env['omniauth.auth'].info['name']).to eq name
+      end
+
+      context 'that did not sign the id token' do
+        let(:published_key) { OpenSSL::PKey::RSA.new(2048) }
+        it { is_expected.to reject_the_id_token 'Signature verification failed' }
+      end
+    end
+
     context 'with the wrong x5c' do
       let(:x5c) { File.read(File.expand_path('../../../fixtures/x5c_different.txt', __FILE__)) }
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token.txt', __FILE__)) }
