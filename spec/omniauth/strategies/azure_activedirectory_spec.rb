@@ -152,6 +152,25 @@ describe OmniAuth::Strategies::AzureActiveDirectory do
       it { is_expected.to reject_the_id_token 'Returned nonce did not match.' }
     end
 
+    # Nobody started this sign in, so there is nothing the token could belong to.
+    context 'without a nonce in the session and in the id token' do
+      let(:env) { { 'rack.session' => {} } }
+      let(:key) { OpenSSL::PKey::RSA.new(2048) }
+      let(:x5c) do
+        certificate = OpenSSL::X509::Certificate.new
+        certificate.subject = certificate.issuer = OpenSSL::X509::Name.parse('/CN=azure-test')
+        certificate.not_before = certificate.not_after = Time.now
+        certificate.public_key = key.public_key
+        certificate.sign key, OpenSSL::Digest::SHA256.new
+        Base64.strict_encode64 certificate.to_der
+      end
+      let(:id_token) do
+        c_hash = JWT::Base64.url_encode(OpenSSL::Digest::SHA256.digest(code)[0, 16])
+        JWT.encode({ iss: issuer, aud: client_id, c_hash: c_hash }, key, 'RS256', kid: kid)
+      end
+      it { is_expected.to reject_the_id_token 'Returned nonce did not match.' }
+    end
+
     context 'with the wrong x5c' do
       let(:x5c) { File.read(File.expand_path('../../../fixtures/x5c_different.txt', __FILE__)) }
       let(:id_token) { File.read(File.expand_path('../../../fixtures/id_token.txt', __FILE__)) }

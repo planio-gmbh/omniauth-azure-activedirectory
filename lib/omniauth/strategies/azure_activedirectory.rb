@@ -398,7 +398,9 @@ module OmniAuth
             end
           end
         validate_issuer(jwt_claims)
-        return jwt_claims, jwt_header if jwt_claims['nonce'] == read_nonce
+        # Without a nonce in the session nobody started this sign in.
+        nonce = read_nonce
+        return jwt_claims, jwt_header if nonce && jwt_claims['nonce'] == nonce
         fail JWT::DecodeError, 'Returned nonce did not match.'
       end
 
